@@ -1,0 +1,220 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "licenseKey": {
+      "type": "securestring",
+      "minLength": 1,
+      "maxLength": 200,
+      "metadata": {
+        "description": "Your Ripty license key (the portal copies it for you; paste it here). It is kept in the VM's custom data, which anyone who can read the VM's metadata or this deployment's parameters can read, so give this deployment to people you would give the key to. A key holds only letters, digits, dots, underscores and hyphens."
+      }
+    },
+    "vmSize": {
+      "type": "string",
+      "defaultValue": "Standard_B2als_v2",
+      "allowedValues": [
+        "Standard_B2als_v2",
+        "Standard_B2ls_v2",
+        "Standard_B2s_v2",
+        "Standard_D2s_v5"
+      ],
+      "metadata": {
+        "description": "An x86_64 size with at least 2 GiB of memory. The Ripty binary is linux-x64 only. Standard_B2als_v2 has two vCPUs and 4 GiB. The older B-series v1 sizes, such as Standard_B1ms, are not offered: Azure is retiring them, and a subscription made since July 2026 cannot deploy them."
+      }
+    },
+    "allowedCidr": {
+      "type": "string",
+      "defaultValue": "*",
+      "metadata": {
+        "description": "Who may reach Headquarters on ports 7103 (the console), 12197 (its API), 12199 (the Station channel), 80 and 443: an IPv4 CIDR range, or * for anyone. Stations dial 12199 from wherever they run, so a narrower range must include them. Certificates for the HTTPS name Headquarters picks need 443 open to the Internet. Port 22 stays closed."
+      }
+    },
+    "adminPassword": {
+      "type": "securestring",
+      "defaultValue": "[newGuid()]",
+      "metadata": {
+        "description": "The VM's admin password. Leave it as it is: a random value nobody sees. Nobody needs it, because Headquarters is set up with the license key and SSH is closed."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "The Azure region. Defaults to the resource group's."
+      }
+    }
+  },
+  "variables": {
+    "name": "ripty-hq",
+    "adminUsername": "ripty",
+    "installScript": "# Installs Ripty Headquarters with the one-line installer. The log is /var/log/ripty-install.log.\n(umask 077; : >>/var/log/ripty-install.log)\nexec >>/var/log/ripty-install.log 2>&1\necho \"ripty-install: start $(date -u +%Y-%m-%dT%H:%M:%SZ)\"\nLICENSE_KEY=$(printf '%s' \"$LICENSE_KEY_B64\" | base64 -d)\nif ! [[ $LICENSE_KEY =~ ^[A-Za-z0-9._-]+$ ]]; then\n  echo \"ripty-install: the license key may only hold letters, digits, '.', '_' and '-'\"\n  exit 2\nfi\nset -o pipefail\ncurl -fsSL --retry 5 --retry-delay 10 --retry-connrefused https://activation.ripty.io/install.sh | bash -s -- \"$LICENSE_KEY\"\nSTATUS=$?\necho \"ripty-install: installer exit $STATUS\"\nexit $STATUS\n"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}-vnet', variables('name'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.61.0.0/24"
+          ]
+        },
+        "subnets": [
+          {
+            "name": "default",
+            "properties": {
+              "addressPrefix": "10.61.0.0/26"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}-nsg', variables('name'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "ripty-hq-ports",
+            "properties": {
+              "priority": 100,
+              "direction": "Inbound",
+              "access": "Allow",
+              "protocol": "Tcp",
+              "sourceAddressPrefix": "[parameters('allowedCidr')]",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "*",
+              "destinationPortRanges": [
+                "7103",
+                "12197",
+                "12199",
+                "80",
+                "443"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}-ip', variables('name'))]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static",
+        "publicIPAddressVersion": "IPv4"
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}-nic', variables('name'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "networkSecurityGroup": {
+          "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('{0}-nsg', variables('name')))]"
+        },
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAllocationMethod": "Dynamic",
+              "subnet": {
+                "id": "[reference(resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', variables('name'))), '2024-05-01').subnets[0].id]"
+              },
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-ip', variables('name')))]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', variables('name')))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-ip', variables('name')))]",
+        "[resourceId('Microsoft.Network/networkSecurityGroups', format('{0}-nsg', variables('name')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2024-07-01",
+      "name": "[variables('name')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('vmSize')]"
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "ubuntu-24_04-lts",
+            "sku": "server",
+            "version": "latest"
+          },
+          "osDisk": {
+            "createOption": "FromImage",
+            "deleteOption": "Delete",
+            "diskSizeGB": 30,
+            "managedDisk": {
+              "storageAccountType": "StandardSSD_LRS"
+            }
+          }
+        },
+        "osProfile": {
+          "computerName": "[variables('name')]",
+          "adminUsername": "[variables('adminUsername')]",
+          "adminPassword": "[parameters('adminPassword')]",
+          "customData": "[base64(concat('#!/bin/bash\nLICENSE_KEY_B64=\"', base64(parameters('licenseKey')), '\"\n', variables('installScript')))]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": false
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', format('{0}-nic', variables('name')))]",
+              "properties": {
+                "deleteOption": "Delete"
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', format('{0}-nic', variables('name')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "consoleUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "Headquarters' console. It answers a few minutes after the deployment is complete (the install runs on the VM). Open it and choose Sign in with your license key."
+      },
+      "value": "[format('http://{0}:7103/', reference(resourceId('Microsoft.Network/publicIPAddresses', format('{0}-ip', variables('name'))), '2024-05-01').ipAddress)]"
+    },
+    "vmName": {
+      "type": "string",
+      "metadata": {
+        "description": "The virtual machine. Its install log is /var/log/ripty-install.log."
+      },
+      "value": "[variables('name')]"
+    },
+    "publicIpAddress": {
+      "type": "string",
+      "metadata": {
+        "description": "The VM's public IPv4 address."
+      },
+      "value": "[reference(resourceId('Microsoft.Network/publicIPAddresses', format('{0}-ip', variables('name'))), '2024-05-01').ipAddress]"
+    }
+  }
+}

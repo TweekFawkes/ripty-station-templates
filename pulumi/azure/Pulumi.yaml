@@ -37,10 +37,11 @@ config:
     type: string
     default: eastus
   # An x86_64 virtual machine size with at least 2 GiB of memory. The Station binary is linux-x64
-  # only, so there are no Arm sizes.
+  # only, so there are no Arm sizes. Not a B-series v1 size such as Standard_B1ms: Azure is retiring
+  # them, and a subscription made since July 2026 cannot deploy them.
   instanceSize:
     type: string
-    default: Standard_B1ms
+    default: Standard_B2als_v2
   # An SSH public key line for the user azureuser. Unlike the other clouds, Azure needs one: a
   # Linux machine with password sign-in off must have a key. Port 22 opens only to sshCidr.
   sshPublicKey:

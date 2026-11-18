@@ -43,15 +43,14 @@ param allowedCidr string = '*'
 @description('Optional. The range allowed to SSH in (port 22), an IPv4 CIDR range. There is no SSH rule when this is empty.')
 param sshCidr string = ''
 
-@description('An x86_64 size. The Station binary is linux-x64 only. Standard_B1s has one vCPU and 1 GiB of memory, the minimum for a Station; the installer adds a 1 GiB swap file on a host that small.')
+@description('An x86_64 size. The Station binary is linux-x64 only. Standard_B2als_v2 has two vCPUs and 4 GiB of memory, well above the Station minimum. The older B-series v1 sizes, such as Standard_B1s, are not offered: Azure is retiring them, and a subscription made since July 2026 cannot deploy them.')
 @allowed([
-  'Standard_B1s'
-  'Standard_B1ms'
-  'Standard_B2s'
-  'Standard_B2ms'
+  'Standard_B2als_v2'
+  'Standard_B2ls_v2'
+  'Standard_B2s_v2'
   'Standard_D2s_v5'
 ])
-param vmSize string = 'Standard_B1s'
+param vmSize string = 'Standard_B2als_v2'
 
 @description('The Azure region. Defaults to the resource group\'s.')
 param location string = resourceGroup().location

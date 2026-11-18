@@ -8,7 +8,7 @@ the Station from your Headquarters and enrolls it with the join token.
 | Cloud | Directory | Default size | Credentials |
 | --- | --- | --- | --- |
 | AWS | `aws/` | `t3.small` (2 GiB) in `us-east-1` | the AWS CLI's credentials, or `AWS_PROFILE` |
-| Azure | `azure/` | `Standard_B1ms` (2 GiB) in `eastus` | `az login` |
+| Azure | `azure/` | `Standard_B2als_v2` (4 GiB) in `eastus` | `az login` |
 | Google Cloud | `gcp/` | `e2-small` (2 GB) in `us-central1` | `gcloud auth application-default login` and `pulumi config set gcp:project <id>` |
 | DigitalOcean | `digitalocean/` | `s-1vcpu-2gb` in `nyc3` | `DIGITALOCEAN_TOKEN` |
 

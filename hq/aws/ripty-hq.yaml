@@ -1,0 +1,221 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Ripty Headquarters on one EC2 instance (Ubuntu 24.04, x86_64). At first boot the instance runs
+  Ripty's one-line installer with your license key, which installs Headquarters and starts it.
+  When the stack is complete, wait a few minutes for the install, open ConsoleUrl and choose
+  "Sign in with your license key".
+
+# Long-form intrinsics only (Ref, Fn::Sub, Fn::If, ...), so any YAML parser can read this file.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: License
+        Parameters: [LicenseKey]
+      - Label:
+          default: Network
+        Parameters: [VpcId, SubnetId, AllowedCidr, KeyName, SshCidr]
+      - Label:
+          default: Instance
+        Parameters: [InstanceType, ImageId]
+
+Parameters:
+  LicenseKey:
+    Type: String
+    NoEcho: true
+    MinLength: 1
+    MaxLength: 200
+    AllowedPattern: '^[A-Za-z0-9._-]+$'
+    ConstraintDescription: A license key holds only letters, digits, dots, underscores and hyphens.
+    Description: >-
+      Your Ripty license key (the portal copies it for you). It is kept in this instance's user data,
+      which anyone who can read the instance's metadata or this stack's parameters can read, so give
+      this stack to people you would give the key to.
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.small, t3.medium, t3.large, t3a.small, t3a.medium, t3a.large, m6i.large]
+    Description: >-
+      An x86_64 type with at least 2 GiB of memory. The Ripty binary is linux-x64 only, so there are
+      no Graviton types.
+  AllowedCidr:
+    Type: String
+    Default: 0.0.0.0/0
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    ConstraintDescription: An IPv4 CIDR range, for example 10.0.0.0/8.
+    Description: >-
+      Who may reach Headquarters on ports 7103 (the console), 12197 (its API), 12199 (the Station
+      channel), 80 and 443. Stations dial 12199 from wherever they run, so a narrower range must
+      include them. Certificates for the HTTPS name Headquarters picks need 443 open to the Internet.
+  KeyName:
+    Type: String
+    Default: ""
+    Description: Optional. An EC2 key pair name for SSH. Leave empty for no key pair (the usual case).
+  SshCidr:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    ConstraintDescription: Empty, or an IPv4 CIDR range.
+    Description: >-
+      Optional. The range allowed to SSH in (port 22). There is no SSH rule unless both KeyName and
+      SshCidr are set.
+  VpcId:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^vpc-[0-9a-f]{8,17}$'
+    ConstraintDescription: Empty, or a VPC id such as vpc-0123456789abcdef0.
+    Description: >-
+      Optional. The VPC for the instance, with SubnetId (set both or neither). Leave both empty to use
+      the account's default VPC in this region; an account with no default VPC must set both.
+  SubnetId:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^subnet-[0-9a-f]{8,17}$'
+    ConstraintDescription: Empty, or a subnet id such as subnet-0123456789abcdef0.
+    Description: >-
+      Optional. A subnet of VpcId with a route to the Internet. The first start downloads Ripty and
+      its Python packages. Set VpcId too (the stack is refused with one and not the other).
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: >-
+      The AMI, read from a public SSM parameter. The installer is tested on Ubuntu 22.04, 24.04 and
+      26.04. Do not update this stack after Canonical moves the parameter to a new AMI: CloudFormation
+      would replace the instance, and Headquarters keeps its data on the instance's disk.
+
+Rules:
+  SubnetNeedsVpc:
+    RuleCondition:
+      Fn::Not:
+        - Fn::Equals: [{Ref: SubnetId}, ""]
+    Assertions:
+      - Assert:
+          Fn::Not:
+            - Fn::Equals: [{Ref: VpcId}, ""]
+        AssertDescription: Set VpcId when you set SubnetId.
+  VpcNeedsSubnet:
+    RuleCondition:
+      Fn::Not:
+        - Fn::Equals: [{Ref: VpcId}, ""]
+    Assertions:
+      - Assert:
+          Fn::Not:
+            - Fn::Equals: [{Ref: SubnetId}, ""]
+        AssertDescription: Set SubnetId when you set VpcId.
+
+Conditions:
+  HasVpc:
+    Fn::Not:
+      - Fn::Equals: [{Ref: VpcId}, ""]
+  HasSubnet:
+    Fn::Not:
+      - Fn::Equals: [{Ref: SubnetId}, ""]
+  HasKey:
+    Fn::Not:
+      - Fn::Equals: [{Ref: KeyName}, ""]
+  HasSshRule:
+    Fn::And:
+      - Condition: HasKey
+      - Fn::Not:
+          - Fn::Equals: [{Ref: SshCidr}, ""]
+
+Resources:
+  HeadquartersSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: "Ripty Headquarters: console, API, Station channel and HTTPS, and SSH when KeyName and SshCidr are set"
+      VpcId:
+        Fn::If:
+          - HasVpc
+          - Ref: VpcId
+          - Ref: AWS::NoValue
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 7103, ToPort: 7103, CidrIp: {Ref: AllowedCidr}}
+        - {IpProtocol: tcp, FromPort: 12197, ToPort: 12197, CidrIp: {Ref: AllowedCidr}}
+        - {IpProtocol: tcp, FromPort: 12199, ToPort: 12199, CidrIp: {Ref: AllowedCidr}}
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: {Ref: AllowedCidr}}
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: {Ref: AllowedCidr}}
+        - Fn::If:
+            - HasSshRule
+            - {IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: {Ref: SshCidr}}
+            - Ref: AWS::NoValue
+      Tags:
+        - {Key: Name, Value: ripty-hq}
+
+  HeadquartersInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      # CloudFormation resolves the ImageId parameter again on every stack update and cannot ignore a
+      # property. A new AMI would replace this instance, and Headquarters keeps its data on the disk.
+      ImageId: {Ref: ImageId}
+      InstanceType: {Ref: InstanceType}
+      KeyName:
+        Fn::If:
+          - HasKey
+          - Ref: KeyName
+          - Ref: AWS::NoValue
+      # In the default VPC the security group goes on the instance and the subnet is the default one.
+      # With a subnet the interface carries both, and asks for a public address.
+      SecurityGroupIds:
+        Fn::If:
+          - HasSubnet
+          - Ref: AWS::NoValue
+          - [{Ref: HeadquartersSecurityGroup}]
+      NetworkInterfaces:
+        Fn::If:
+          - HasSubnet
+          - - DeviceIndex: "0"
+              SubnetId: {Ref: SubnetId}
+              GroupSet: [{Ref: HeadquartersSecurityGroup}]
+              AssociatePublicIpAddress: true
+          - Ref: AWS::NoValue
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: 30
+            DeleteOnTermination: true
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      Tags:
+        - {Key: Name, Value: ripty-hq}
+      UserData:
+        Fn::Base64:
+          Fn::Sub: |
+            #!/bin/bash
+            # Installs Ripty Headquarters with the one-line installer. The log is
+            # /var/log/ripty-install.log. LicenseKey is checked by AllowedPattern, so it holds no
+            # quote or shell character.
+            LICENSE_KEY='${LicenseKey}'
+            (umask 077; : >>/var/log/ripty-install.log)
+            exec >>/var/log/ripty-install.log 2>&1
+            echo "ripty-install: start $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            if ! [[ $LICENSE_KEY =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "ripty-install: the license key may only hold letters, digits, '.', '_' and '-'"
+              exit 2
+            fi
+            set -o pipefail
+            curl -fsSL --retry 5 --retry-delay 10 --retry-connrefused https://activation.ripty.io/install.sh | bash -s -- "$LICENSE_KEY"
+            STATUS=$?
+            echo "ripty-install: installer exit $STATUS"
+            exit $STATUS
+
+Outputs:
+  ConsoleUrl:
+    Description: >-
+      Headquarters' console. It answers a few minutes after the stack is complete (the install runs on
+      the instance). Open it and choose "Sign in with your license key".
+    Value:
+      Fn::Sub:
+        - "http://${Ip}:7103/"
+        - Ip:
+            Fn::GetAtt: [HeadquartersInstance, PublicIp]
+  InstanceId:
+    Description: The EC2 instance. Its install log is /var/log/ripty-install.log.
+    Value: {Ref: HeadquartersInstance}
+  PublicIp:
+    Description: The instance's public IPv4 address.
+    Value:
+      Fn::GetAtt: [HeadquartersInstance, PublicIp]

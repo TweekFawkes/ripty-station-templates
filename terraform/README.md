@@ -9,7 +9,7 @@ Headquarters, installs the Station and enrolls it with the join token.
 | Directory | Cloud | Default size | Default region |
 | --- | --- | --- | --- |
 | `aws/` | AWS EC2 | `t3.small` | `us-east-1` |
-| `azure/` | Azure VM | `Standard_B1ms` | `eastus` |
+| `azure/` | Azure VM | `Standard_B2als_v2` | `eastus` |
 | `gcp/` | Google Cloud Compute Engine | `e2-small` | `us-central1` |
 | `digitalocean/` | DigitalOcean droplet | `s-1vcpu-2gb` | `nyc3` |
 

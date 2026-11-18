@@ -79,8 +79,8 @@ variable "region" {
 
 variable "instance_size" {
   type        = string
-  default     = "Standard_B1ms"
-  description = "The VM size. Standard_B1ms has 2 GiB of memory, above the Station's 1.5 GiB floor. The Station binary is linux-x64, so choose an x86_64 size."
+  default     = "Standard_B2als_v2"
+  description = "The VM size. Standard_B2als_v2 has 4 GiB of memory, above the Station's 1.5 GiB floor. The Station binary is linux-x64, so choose an x86_64 size. Do not use a B-series v1 size such as Standard_B1ms: Azure is retiring them, and a subscription made since July 2026 cannot deploy them."
 }
 
 variable "ssh_public_key" {
