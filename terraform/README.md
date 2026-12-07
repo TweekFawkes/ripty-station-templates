@@ -104,8 +104,8 @@ Notes by cloud:
 
 When `dns_zone` is set, the user data also passes the server's public address to the installer as the
 DNS answer address (AWS, Google Cloud and DigitalOcean read it from the metadata service; Azure writes
-in the address of its static public IP). See `docs/dns-station.md` for the
-records the zone needs.
+in the address of its static public IP). The Station's page in Headquarters shows the records the
+zone needs.
 
 ## Google Cloud Infrastructure Manager
 

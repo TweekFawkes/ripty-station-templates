@@ -44,7 +44,7 @@ starts and enrolls itself, and shows on the Stations page a few minutes later. T
 | `adminUsername` | `azureuser` | The admin user the key belongs to. |
 | `allowedCidr` | `*` | Who may reach the Meeting Sites and Signal Sites. `*` faces whoever can reach the host, like a default install. For an internal deception host, narrow it to your internal ranges. |
 | `sshCidr` | empty | Who may SSH in. There is no SSH rule when it is empty. |
-| `vmSize` | `Standard_B2als_v2` | An x86_64 size: the Station binary is linux-x64. `Standard_B2als_v2` (AMD, 2 vCPUs, 4 GiB), `Standard_B2ls_v2` (Intel, 2 vCPUs, 4 GiB), `Standard_B2s_v2` (Intel, 2 vCPUs, 8 GiB) and `Standard_D2s_v5` are offered. Not the B-series v1 sizes (`Standard_B1s`, `Standard_B1ms` and the rest): Microsoft announced their retirement for 2028-11-15, and a subscription made since July 2026 cannot deploy them (`NotAvailableForSubscription`). One vCPU and 1 GiB is the Station minimum (`docs/QUICKSTART.md`). |
+| `vmSize` | `Standard_B2als_v2` | An x86_64 size: the Station binary is linux-x64. `Standard_B2als_v2` (AMD, 2 vCPUs, 4 GiB), `Standard_B2ls_v2` (Intel, 2 vCPUs, 4 GiB), `Standard_B2s_v2` (Intel, 2 vCPUs, 8 GiB) and `Standard_D2s_v5` are offered. Not the B-series v1 sizes (`Standard_B1s`, `Standard_B1ms` and the rest): Microsoft announced their retirement for 2028-11-15, and a subscription made since July 2026 cannot deploy them (`NotAvailableForSubscription`). One vCPU and 1 GiB is the Station minimum. |
 | `location` | the resource group's | The Azure region. |
 
 The values reach the install script as base64, so a value with a quote or any other shell character
@@ -76,8 +76,7 @@ az deployment group create --resource-group ripty-station \
 - Headquarters must accept the Station channel from the new VM. Add its public address (the
   `publicIpAddress` output) to Headquarters' firewall for the Station port.
 - A DNS Station answers with the VM's private address by default. On Azure the public address is a
-  separate resource, so give the installer `--dns-answer-ip <public address>` afterwards
-  (`docs/dns-station.md`).
+  separate resource, so give the installer `--dns-answer-ip <public address>` afterwards.
 - The VM needs outbound Internet for the first start, which downloads uv and the Python packages.
 
 ## Rebuild `azuredeploy.json`

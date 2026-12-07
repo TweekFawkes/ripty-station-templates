@@ -64,7 +64,7 @@ variable "dns_zone" {
 
   validation {
     condition = can(regex(
-      "^$|^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "^$|^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$",
       var.dns_zone
     ))
     error_message = "dns_zone must be empty, or a lower-case DNS name with no trailing dot."
